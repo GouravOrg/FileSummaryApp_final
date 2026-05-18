@@ -37,9 +37,8 @@ function parseStoredSummary(raw: string): { grade: string | null; score: string 
   const gradeMatch = raw.match(/^Grade:\s*(\w+)\s*\((\d+)\/100\)/m);
   const bullets = raw
     .split('\n')
-    .filter(l => l && !l.startsWith('Grade:') && !l.startsWith('Record:') && !l.startsWith('Date'))
     .map(l => l.trim())
-    .filter(Boolean);
+    .filter(l => l && !l.startsWith('Grade:') && !l.startsWith('Record:') && !l.startsWith('Date'));
   return {
     grade: gradeMatch?.[1] ?? null,
     score: gradeMatch?.[2] ?? null,
@@ -188,17 +187,21 @@ export function HistoryView() {
                   </div>
                 </button>
                 {/* Expanded body */}
-                {isOpen && bullets.length > 0 && (
+                {isOpen && (
                   <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
-                    <p className="text-xs font-bold tracking-widest text-gray-400 uppercase mb-3">Key findings</p>
-                    <ul className="space-y-2">
-                      {bullets.map((b, i) => (
-                        <li key={i} className="flex gap-2 items-start">
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0" />
-                          <p className="text-sm text-gray-600 leading-relaxed">{b}</p>
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="text-xs font-bold tracking-widest text-gray-400 uppercase mb-3">Key Findings</p>
+                    {bullets.length > 0 ? (
+                      <ul className="space-y-2">
+                        {bullets.map((b, i) => (
+                          <li key={i} className="flex gap-2 items-start">
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0" />
+                            <p className="text-sm text-gray-600 leading-relaxed">{b}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-gray-400">No findings available.</p>
+                    )}
                   </div>
                 )}
               </div>

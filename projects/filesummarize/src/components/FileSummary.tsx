@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { DeviationReport } from './report/DeviationReport';
 import { Entities } from '@uipath/uipath-typescript/entities';
+import { Buckets } from '@uipath/uipath-typescript/buckets';
 import type { QueueItem } from '../types';
 import { getOrchestratorConfig } from '../settings';
 import type { OrchestratorConfig } from '../settings';
@@ -30,7 +31,38 @@ async function resolveFileSummaryEntityId(sdk: SdkArg): Promise<string> {
   return _entityId;
 }
 
+function extractHtmlKeyFindings(html: string): string {
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const headings = Array.from(doc.querySelectorAll('h1,h2,h3,h4,h5,h6'));
+    const findingsHeading = headings.find(h => /key\s*findings?/i.test(h.textContent ?? ''));
+    if (findingsHeading) {
+      const items: string[] = [];
+      let sibling = findingsHeading.nextElementSibling;
+      while (sibling && !['H1','H2','H3','H4','H5','H6'].includes(sibling.tagName)) {
+        const lis = sibling.querySelectorAll('li');
+        if (lis.length) {
+          lis.forEach(li => { const t = li.textContent?.trim(); if (t) items.push(t); });
+        } else {
+          const t = sibling.textContent?.trim();
+          if (t) items.push(t);
+        }
+        sibling = sibling.nextElementSibling;
+      }
+      if (items.length) return items.join('\n');
+    }
+    // fallback: all list items
+    const allLi = Array.from(doc.querySelectorAll('li')).map(li => li.textContent?.trim()).filter(Boolean) as string[];
+    if (allLi.length) return allLi.join('\n');
+    return doc.body.textContent?.trim() ?? '';
+  } catch { return ''; }
+}
+
 function buildStorageSummary(rawSummary: string): string {
+  const trimmed = rawSummary.trimStart();
+  if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+    return extractHtmlKeyFindings(rawSummary).slice(0, 9900);
+  }
   try {
     const parsed = JSON.parse(rawSummary);
     if (parsed.meta && parsed.grade) {
@@ -97,58 +129,6 @@ async function assertOk(res: Response, label: string): Promise<void> {
   }
 }
 
-async function uploadFileToBucket(file: File, remotePath: string, token: string, cfg: OrchestratorConfig): Promise<void> {
-  const uriRes = await fetch(
-    `${cfg.ORCH}/odata/Buckets(${cfg.BUCKET_ID})/UiPath.Server.Configuration.OData.GetWriteUri` +
-    `?path=${encodeURIComponent(remotePath)}`,
-    { headers: { ...orchHeaders(token, cfg.FOLDER_ID), 'Content-Type': 'application/json' } }
-  );
-  await assertOk(uriRes, 'GetWriteUri');
-
-  const { Uri, Headers: rawHeaders, RequiresAuth } = await uriRes.json() as {
-    Uri: string;
-    Headers?: { Keys: string[]; Values: string[] } | { keys: string[]; values: string[] } | Array<{ Name: string; Value: string }> | Record<string, string>;
-    RequiresAuth?: boolean;
-  };
-
-  const blobHeaders: Record<string, string> = {};
-  if (rawHeaders) {
-    if (Array.isArray(rawHeaders)) {
-      for (const h of rawHeaders) { if (h.Name) blobHeaders[h.Name] = h.Value; }
-    } else {
-      const raw = rawHeaders as any;
-      const keys: string[] | undefined = raw.Keys ?? raw.keys;
-      const vals: string[] | undefined = raw.Values ?? raw.values;
-      if (Array.isArray(keys) && Array.isArray(vals)) {
-        keys.forEach((k, i) => { if (k) blobHeaders[k] = vals[i] ?? ''; });
-      } else {
-        Object.assign(blobHeaders, rawHeaders);
-      }
-    }
-  }
-
-  const uploadRes = import.meta.env.DEV
-    ? await fetch('/api/blob-upload', {
-        method: 'POST',
-        body: file,
-        headers: {
-          'X-Blob-Url': Uri,
-          'X-Blob-Headers': btoa(JSON.stringify(blobHeaders)),
-          'Content-Type': file.type || 'application/octet-stream',
-          ...(RequiresAuth ? { 'X-Blob-Auth': `Bearer ${token}` } : {}),
-        },
-      })
-    : await fetch(Uri, {
-        method: 'PUT',
-        body: file,
-        headers: {
-          ...blobHeaders,
-          'Content-Type': file.type || 'application/octet-stream',
-          ...(RequiresAuth ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-  await assertOk(uploadRes, 'File upload');
-}
 
 async function createAttachment(file: File, token: string, cfg: OrchestratorConfig): Promise<string> {
   // Step 1: Create the attachment record → get Id + SAS blob URI
@@ -426,11 +406,6 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
   const isRunning = status === 'uploading' || status === 'starting' || status === 'processing';
 
   const completedCount = queue.filter(q => q.status === 'complete').length;
-  const avgMs = (() => {
-    const done = queue.filter(q => q.status === 'complete' && q.finishedAt);
-    if (!done.length) return null;
-    return done.reduce((s, q) => s + (q.finishedAt! - q.startedAt), 0) / done.length;
-  })();
 
   const handleFileChange = (file: File | null) => {
     if (!file) return;
@@ -461,10 +436,18 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
     setQueue(q => [{ id: itemId, name: selectedFile.name, size: selectedFile.size, startedAt, status: 'processing' as const }, ...q].slice(0, 6));
     setSummary(null);
     setErrorMessage(null);
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
 
     try {
       setStatus('uploading');
-      await uploadFileToBucket(selectedFile, selectedFile.name, token, cfg);
+      const bucketsService = new Buckets(sdk);
+      await bucketsService.uploadFile({
+        bucketId: cfg.BUCKET_ID,
+        folderId: cfg.FOLDER_ID,
+        path: selectedFile.name,
+        content: selectedFile,
+      });
 
       setStatus('starting');
       const attachmentId = await createAttachment(selectedFile, token, cfg);
@@ -554,28 +537,15 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center gap-3">
-              <div className="w-9 h-9 bg-blue-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-xs text-gray-400">Processed Today</p>
-                <p className="text-lg font-bold text-gray-900">{completedCount}</p>
-              </div>
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center gap-3">
+            <div className="w-9 h-9 bg-blue-50 rounded-xl flex items-center justify-center flex-shrink-0">
+              <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
             </div>
-            <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center gap-3">
-              <div className="w-9 h-9 bg-purple-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                <svg className="w-4 h-4 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-xs text-gray-400">Avg. Time</p>
-                <p className="text-lg font-bold text-gray-900">{avgMs !== null ? formatDuration(avgMs) : '—'}</p>
-              </div>
+            <div>
+              <p className="text-xs text-gray-400">Processed Today</p>
+              <p className="text-lg font-bold text-gray-900">{completedCount}</p>
             </div>
           </div>
 

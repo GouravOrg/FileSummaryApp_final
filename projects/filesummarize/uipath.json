@@ -1,8 +1,8 @@
 {
-  "scope": "",
-  "clientId": "",
-  "orgName": "",
-  "tenantName": "",
-  "baseUrl": "",
+  "scope": "DataFabric.Data.Read DataFabric.Data.Write DataFabric.Schema.Read Traces.Api OR.Execution OR.Buckets OR.Administration OR.Assets OR.Audit OR.Machines OR.Jobs OR.Folders OR.Robots OR.Queues offline_access",
+  "clientId": "973518d9-34c9-4c6f-9094-d5c6e5dcf949",
+  "orgName": "gouravdemo",
+  "tenantName": "SonicTenant",
+  "baseUrl": "https://staging.api.uipath.com",
   "redirectUri": ""
 }

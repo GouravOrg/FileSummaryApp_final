@@ -5,7 +5,6 @@ import { FileSummary } from './components/FileSummary';
 import { HistoryView } from './components/HistoryView';
 import { Sidebar } from './components/Sidebar';
 import type { Tab } from './components/Sidebar';
-import { Settings } from './components/Settings';
 import type { UiPathSDKConfig } from '@uipath/uipath-typescript';
 import type { QueueItem } from './types';
 import { loadPersistedQueue, persistQueue } from './types';
@@ -57,9 +56,6 @@ function AppContent() {
         </div>
         <div className={activeTab === 'history' ? 'p-8' : 'hidden p-8'}>
           <HistoryView />
-        </div>
-        <div className={activeTab === 'settings' ? 'p-8' : 'hidden p-8'}>
-          <Settings />
         </div>
       </main>
     </div>
