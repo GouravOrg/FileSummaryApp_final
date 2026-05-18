@@ -82,8 +82,8 @@ export default defineConfig({
   server: {
     port: 5175,
     proxy: {
-      '/gouravdemo': {
-        target: 'https://staging.api.uipath.com',
+      '/uipath_gourav': {
+        target: 'https://cloud.uipath.com',
         changeOrigin: true,
         secure: true,
         configure: (proxy) => {

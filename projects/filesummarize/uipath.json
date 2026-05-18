@@ -1,8 +1,8 @@
 {
   "scope": "DataFabric.Data.Read DataFabric.Data.Write DataFabric.Schema.Read Traces.Api OR.Execution OR.Buckets OR.Administration OR.Assets OR.Audit OR.Machines OR.Jobs OR.Folders OR.Robots OR.Queues offline_access",
-  "clientId": "973518d9-34c9-4c6f-9094-d5c6e5dcf949",
-  "orgName": "gouravdemo",
-  "tenantName": "SonicTenant",
-  "baseUrl": "https://staging.api.uipath.com",
+  "clientId": "2fd826f7-2953-40b9-9028-c4ad260453ac",
+  "orgName": "uipath_gourav",
+  "tenantName": "CSL_MRS",
+  "baseUrl": "https://cloud.uipath.com",
   "redirectUri": ""
 }
