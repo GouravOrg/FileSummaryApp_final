@@ -2,10 +2,10 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { DeviationReport } from './report/DeviationReport';
 import { Entities } from '@uipath/uipath-typescript/entities';
-import { Buckets } from '@uipath/uipath-typescript/buckets';
 import type { QueueItem } from '../types';
-import { getOrchestratorConfig } from '../settings';
+import { buildOrchestratorConfig } from '../settings';
 import type { OrchestratorConfig } from '../settings';
+import type { AssetConfig } from '../hooks/useOrchestratorAssets';
 
 type UploadStatus = 'idle' | 'uploading' | 'starting' | 'processing' | 'success' | 'error';
 type JobState = 'Pending' | 'Running' | 'Stopping' | 'Terminating' | 'Faulted' | 'Successful' | 'Stopped' | 'Suspended' | 'Resumed';
@@ -192,10 +192,9 @@ async function startAgentProcess(
       body: JSON.stringify({
         startInfo: {
           ReleaseKey: cfg.AGENT_PROCESS_KEY,
-          RunAsMe: true,
-          ...(cfg.ROBOT_ID ? { RobotIds: [cfg.ROBOT_ID] } : {}),
+          RunAsMe: false,
           SpecificPriorityValue: 45,
-          EnvironmentVariables: '',
+          EnvironmentVariables: null,
           Attachments: [{ attachmentId }],
           InputArguments: JSON.stringify({
             file: {
@@ -390,9 +389,10 @@ function parseDeviationReport(text: string): object | null {
 interface FileSummaryProps {
   queue: QueueItem[];
   setQueue: React.Dispatch<React.SetStateAction<QueueItem[]>>;
+  assetConfig: AssetConfig;
 }
 
-export function FileSummary({ queue, setQueue }: FileSummaryProps) {
+export function FileSummary({ queue, setQueue, assetConfig }: FileSummaryProps) {
   const { sdk } = useAuth();
   const [status, setStatus] = useState<UploadStatus>('idle');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -404,6 +404,7 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isRunning = status === 'uploading' || status === 'starting' || status === 'processing';
+  const isLoadingAssets = !assetConfig.loaded;
 
   const completedCount = queue.filter(q => q.status === 'complete').length;
 
@@ -422,9 +423,9 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
 
   const handleRun = async () => {
     if (!selectedFile || !sdk) return;
-    const cfg = getOrchestratorConfig();
-    if (!cfg.FOLDER_ID || !cfg.BUCKET_ID || !cfg.AGENT_PROCESS_KEY) {
-      setErrorMessage('Missing configuration. Open Settings and fill in all required fields.');
+    const cfg = buildOrchestratorConfig(assetConfig);
+    if (!cfg.FOLDER_ID || !cfg.AGENT_PROCESS_KEY) {
+      setErrorMessage('Missing configuration. Check .env values or create the required Orchestrator assets.');
       setStatus('error');
       return;
     }
@@ -440,15 +441,6 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
     if (fileInputRef.current) fileInputRef.current.value = '';
 
     try {
-      setStatus('uploading');
-      const bucketsService = new Buckets(sdk);
-      await bucketsService.uploadFile({
-        bucketId: cfg.BUCKET_ID,
-        folderId: cfg.FOLDER_ID,
-        path: selectedFile.name,
-        content: selectedFile,
-      });
-
       setStatus('starting');
       const attachmentId = await createAttachment(selectedFile, token, cfg);
       const key = await startAgentProcess(token, attachmentId, {
@@ -518,12 +510,12 @@ export function FileSummary({ queue, setQueue }: FileSummaryProps) {
                 </>
               )}
               <button
-                onClick={e => { e.stopPropagation(); selectedFile && !isRunning ? handleRun() : (!isRunning && fileInputRef.current?.click()); }}
-                disabled={isRunning}
+                onClick={e => { e.stopPropagation(); selectedFile && !isRunning && !isLoadingAssets ? handleRun() : (!isRunning && !isLoadingAssets && fileInputRef.current?.click()); }}
+                disabled={isRunning || isLoadingAssets}
                 className="mt-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold px-7 py-2.5 rounded-xl transition-colors flex items-center gap-2 shadow-sm"
               >
-                {isRunning && <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
-                {isRunning ? 'Processing…' : selectedFile ? 'Upload & Summarize' : 'Browse Files'}
+                {(isRunning || isLoadingAssets) && <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                {isLoadingAssets ? 'Loading config…' : isRunning ? 'Processing…' : selectedFile ? 'Upload & Summarize' : 'Browse Files'}
               </button>
             </div>
             {errorMessage && (

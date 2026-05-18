@@ -67,12 +67,15 @@ function formatDate(iso: string): string {
   } catch { return iso; }
 }
 
+const PAGE_SIZE = 10;
+
 export function HistoryView() {
   const { sdk } = useAuth();
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     if (!sdk) return;
@@ -105,6 +108,7 @@ export function HistoryView() {
         })
         .sort((a: HistoryRecord, b: HistoryRecord) => (b.createdAt > a.createdAt ? 1 : -1));
       setRecords(filtered);
+      setPage(1);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -154,61 +158,100 @@ export function HistoryView() {
           </svg>
           <p className="text-sm text-gray-400">No records found yet. Process a file first.</p>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {records.map(rec => {
-            const { bullets } = parseStoredSummary(rec.summary);
-            const isOpen = expanded === rec.id;
-            return (
-              <div key={rec.id} className="bg-white rounded-2xl shadow-sm overflow-hidden">
-                {/* Header row */}
-                <button
-                  onClick={() => setExpanded(isOpen ? null : rec.id)}
-                  className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-gray-50 transition-colors"
-                >
-                  {/* File icon */}
-                  <div className="w-9 h-9 bg-red-50 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                  </div>
-                  {/* Name + date */}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-gray-900 truncate">{rec.filename}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{rec.createdAt ? formatDate(rec.createdAt) : '—'}</p>
-                  </div>
-                  {/* Grade pill + score */}
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    {rec.grade && <GradePill grade={rec.grade} />}
-                    {rec.score && <span className="text-sm font-bold text-gray-700">{rec.score}<span className="text-xs font-normal text-gray-400">/100</span></span>}
-                    <svg className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                </button>
-                {/* Expanded body */}
-                {isOpen && (
-                  <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
-                    <p className="text-xs font-bold tracking-widest text-gray-400 uppercase mb-3">Key Findings</p>
-                    {bullets.length > 0 ? (
-                      <ul className="space-y-2">
-                        {bullets.map((b, i) => (
-                          <li key={i} className="flex gap-2 items-start">
-                            <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0" />
-                            <p className="text-sm text-gray-600 leading-relaxed">{b}</p>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-sm text-gray-400">No findings available.</p>
+      ) : (() => {
+        const totalPages = Math.ceil(records.length / PAGE_SIZE);
+        const pageRecords = records.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+        return (
+          <>
+            <div className="space-y-3">
+              {pageRecords.map(rec => {
+                const { bullets } = parseStoredSummary(rec.summary);
+                const isOpen = expanded === rec.id;
+                return (
+                  <div key={rec.id} className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <button
+                      onClick={() => setExpanded(isOpen ? null : rec.id)}
+                      className="w-full flex items-center gap-4 px-5 py-4 text-left hover:bg-gray-50 transition-colors"
+                    >
+                      <div className="w-9 h-9 bg-red-50 rounded-lg flex items-center justify-center flex-shrink-0">
+                        <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 truncate">{rec.filename}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{rec.createdAt ? formatDate(rec.createdAt) : '—'}</p>
+                      </div>
+                      <div className="flex items-center gap-3 flex-shrink-0">
+                        {rec.grade && <GradePill grade={rec.grade} />}
+                        {rec.score && <span className="text-sm font-bold text-gray-700">{rec.score}<span className="text-xs font-normal text-gray-400">/100</span></span>}
+                        <svg className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
+                    </button>
+                    {isOpen && (
+                      <div className="border-t border-gray-100 px-5 py-4 bg-gray-50">
+                        <p className="text-xs font-bold tracking-widest text-gray-400 uppercase mb-3">Key Findings</p>
+                        {bullets.length > 0 ? (
+                          <ul className="space-y-2">
+                            {bullets.map((b, i) => (
+                              <li key={i} className="flex gap-2 items-start">
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 flex-shrink-0" />
+                                <p className="text-sm text-gray-600 leading-relaxed">{b}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-sm text-gray-400">No findings available.</p>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
+                );
+              })}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between pt-2">
+                <p className="text-xs text-gray-400">
+                  {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, records.length)} of {records.length} records
+                </p>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
+                    <button
+                      key={p}
+                      onClick={() => setPage(p)}
+                      className={`w-8 h-8 rounded-lg text-sm font-medium transition-colors
+                        ${p === page ? 'bg-blue-600 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }
