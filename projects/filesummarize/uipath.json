@@ -1,8 +1,8 @@
 {
   "scope": "DataFabric.Data.Read DataFabric.Data.Write DataFabric.Schema.Read Traces.Api OR.Execution OR.Buckets OR.Administration OR.Assets OR.Audit OR.Machines OR.Jobs OR.Folders OR.Robots OR.Queues offline_access",
-  "clientId": "2fd826f7-2953-40b9-9028-c4ad260453ac",
+  "clientId": "d2141fbd-8f75-4606-b374-f0f91d5bc7b8",
   "orgName": "uipath_gourav",
   "tenantName": "CSL_MRS",
-  "baseUrl": "https://cloud.uipath.com",
+  "baseUrl": "https://api.uipath.com",
   "redirectUri": ""
 }
